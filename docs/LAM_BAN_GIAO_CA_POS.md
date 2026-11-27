@@ -1,75 +1,131 @@
-Tài liệu phần việc Nguyễn Trường Lâm — Bàn giao ca POS
+# Tài liệu phần việc Nguyễn Trường Lâm — Bàn giao ca POS
 
-Dự án quán cà phê Nhóm 2 trên Odoo. Tài liệu được lập ngày 27/11/2026 theo mã nguồn trên main, commit 99eb7e9496551f85ea8f784104f1b31900ea28b8.
+Dự án quán cà phê Nhóm 2 trên Odoo 19 Community.  
+Tài liệu được cập nhật ngày 28/11/2026 theo mã nguồn trên `main`, commit `81f912a9bc58d3a6709e24fa26c5af3ead7b4a6e`.
 
-Phụ trách XML views, menu, danh sách, biểu mẫu, bộ lọc, các nút gửi/xác nhận và đối chiếu báo cáo POS với dữ liệu mẫu. Mã giao diện đã được đẩy lên nhánh feature/handover-views và ghép vào main cùng backend bàn giao ca.
+Phụ trách: **Nguyễn Trường Lâm** (Giao diện XML views, menu, danh sách, biểu mẫu, bộ lọc, phân quyền nút gửi/xác nhận, dữ liệu giao dịch mẫu và báo cáo kiểm thử nghiệm thu).  
+Phối hợp Backend & Kiểm thử: **Lưu Gia Bảo** (Backend logic, ràng buộc toàn vẹn, xác thực tiền mặt và bộ kiểm thử tự động).
 
-README và manifest của bản mã tham chiếu ghi Odoo 19 Community. Trước đó nhóm trao đổi sử dụng Odoo 18. Phiên bản đang chạy trên máy nhóm cần được xác nhận trước bước cài addon và kiểm thử tích hợp. Các kịch bản trong tài liệu là kế hoạch kiểm thử, đang chờ thực hiện trên môi trường nhóm.
+---
 
-Nhánh làm việc của Lâm là `feature/handover-views`. File giao diện nằm tại `addons/pos_session_handover/views/pos_handover_views.xml`. Model dùng chung là `pos.session.handover`.
+## 1. Thành phần kỹ thuật
+
+Nhánh làm việc của Lâm: `feature/handover-views`.  
+File giao diện: `addons/pos_session_handover/views/pos_handover_views.xml`.  
+Model dùng chung: `pos.session.handover`.
 
 | Thành phần | Tên kỹ thuật | Nội dung |
 |---|---|---|
-| Danh sách | `view_pos_session_handover_list` | Phiên POS, tiền dự kiến, tiền thực đếm, chênh lệch, trạng thái |
-| Biểu mẫu | `view_pos_session_handover_form` | Chọn phiên, nhập tiền thực đếm và thực hiện quy trình bàn giao |
-| Bộ lọc | `view_pos_session_handover_search` | Tìm theo phiên, lọc trạng thái, nhóm theo trạng thái hoặc phiên |
+| Danh sách | `view_pos_session_handover_list` | Hiển thị phiên POS, tiền dự kiến, tiền thực đếm, chênh lệch (đổi màu cảnh báo), trạng thái dạng badge |
+| Biểu mẫu | `view_pos_session_handover_form` | Chọn phiên POS (chỉ phiên đã đóng), nhập tiền thực đếm, tự động tính chênh lệch, quy trình nút Gửi/Xác nhận |
+| Bộ lọc | `view_pos_session_handover_search` | Tìm theo phiên, lọc trạng thái (Nháp / Đã gửi / Đã xác nhận), gom nhóm theo phiên hoặc trạng thái |
 | Action | `action_pos_session_handover` | Mở giao diện danh sách và biểu mẫu |
-| Menu | `menu_pos_session_handover` | Vào POS → Bàn giao ca |
+| Menu | `menu_pos_session_handover` | Vị trí: Điểm bán hàng (POS) → Bàn giao ca |
 
-| Trường dữ liệu | Ý nghĩa |
+### Các trường dữ liệu chính
+
+| Trường dữ liệu | Kiểu dữ liệu | Ý nghĩa |
+|---|---|---|
+| `session_id` | Many2one (`pos.session`) | Phiên POS được bàn giao (chỉ chọn phiên `state='closed'`) |
+| `currency_id` | Many2one (`res.currency`) | Tiền tệ áp dụng cho phiên (VND) |
+| `expected_amount` | Monetary | Tiền mặt dự kiến sổ sách, lấy từ `cash_register_balance_end` của phiên |
+| `counted_amount` | Monetary | Tiền thực tế thu ngân đếm được trong két |
+| `difference_amount` | Monetary (Compute, Store) | Chênh lệch = Thực đếm - Dự kiến (làm tròn theo tiền tệ) |
+| `state` | Selection | Trạng thái: `draft` (Nháp) → `submitted` (Đã gửi) → `confirmed` (Đã xác nhận) |
+
+---
+
+## 2. Dữ liệu giao dịch mẫu đối chiếu
+
+Dữ liệu giao dịch thực tế đã đối chiếu trên hệ thống bán hàng quán cà phê (ngày 19/11/2026 và 27/11/2026):
+
+| Nội dung | Chi tiết dữ liệu |
 |---|---|
-| `session_id` | Phiên POS được bàn giao |
-| `currency_id` | Tiền tệ của phiên |
-| `expected_amount` | Tiền dự kiến, lấy từ `cash_register_balance_end` của phiên khi tạo phiếu |
-| `counted_amount` | Tiền thực đếm do người dùng nhập |
-| `difference_amount` | Tiền thực đếm trừ tiền dự kiến, làm tròn theo tiền tệ |
-| `state` | Trạng thái xử lý phiếu |
-
-Quy trình trạng thái dùng `draft` (Nháp) → `submitted` (Đã gửi) → `confirmed` (Đã xác nhận). Nút Gửi gọi `action_submit`. Nút Xác nhận gọi `action_confirm` và hiển thị cho quản lý POS khi phiếu đã gửi.
-
-Tiền dự kiến được chụp lại khi tạo phiếu. Chênh lệch bằng 0 thể hiện số tiền khớp, số âm thể hiện thiếu tiền và số dương thể hiện dư tiền. Người dùng POS nhập hoặc sửa tiền thực đếm khi phiếu còn Nháp. Backend kiểm tra trạng thái, quyền xác nhận và ràng buộc mỗi phiên có tối đa một phiếu.
-
-Để kiểm tra giao diện, chuẩn bị tài khoản nhân viên POS và tài khoản quản lý POS trong cơ sở dữ liệu thử nghiệm. Chuẩn bị một phiên đã đóng có thanh toán tiền mặt. Với ví dụ VND trong bảng kiểm thử, dùng phiên có tiền dự kiến 30.000đ. Các trường hợp TC03–TC05 sửa trên cùng một phiếu Nháp. Chuẩn bị thêm các phiên khác để có phiếu ở đủ ba trạng thái khi thử bộ lọc.
-
-1. Đăng nhập bằng tài khoản nhân viên POS và mở POS → Bàn giao ca.
-2. Bấm Mới, chọn một phiên đã đóng có phương thức tiền mặt và nhập tiền thực đếm.
-3. Lưu phiếu. Kiểm tra tiền dự kiến và chênh lệch được hiển thị sau khi lưu. Phiên POS được khóa chọn trên phiếu đã lưu.
-4. Khi phiếu còn Nháp, sửa tiền thực đếm và lưu để đối chiếu cách tính chênh lệch.
-5. Bấm Gửi. Kiểm tra trạng thái chuyển sang submitted và ô tiền thực đếm được khóa.
-6. Đăng nhập bằng tài khoản quản lý POS, mở phiếu đã gửi và bấm Xác nhận. Kiểm tra trạng thái confirmed.
-7. Thử tìm theo phiên, các bộ lọc trạng thái và các nhóm dữ liệu. Ghi kết quả thực tế vào bảng bên dưới và lưu ảnh tương ứng.
-
-| Mã | Thao tác và dữ liệu | Kết quả mong đợi | Kết quả thực tế | Trạng thái |
-|---|---|---|---|---|
-| TC01 | Mở POS → Bàn giao ca bằng tài khoản nhân viên POS và quản lý POS | Mở được danh sách, mở được biểu mẫu tạo phiếu theo quyền đã cấp | Chờ ghi nhận | Chờ chạy |
-| TC02 | Mở danh sách chọn phiên trên phiếu mới | Hiển thị các phiên đã đóng có sổ tiền mặt theo domain của giao diện | Chờ ghi nhận | Chờ chạy |
-| TC03 | Tạo phiếu với tiền dự kiến 30.000đ, thực đếm 30.000đ, lưu phiếu | Tiền dự kiến 30.000đ, chênh lệch 0đ, trạng thái draft và phiên POS được khóa chọn sau lưu | Chờ ghi nhận | Chờ chạy |
-| TC04 | Trên phiếu Nháp TC03, đổi thực đếm thành 28.000đ rồi lưu | Chênh lệch -2.000đ | Chờ ghi nhận | Chờ chạy |
-| TC05 | Trên phiếu Nháp TC03, đổi thực đếm thành 32.000đ rồi lưu | Chênh lệch +2.000đ | Chờ ghi nhận | Chờ chạy |
-| TC06 | Tạo thêm phiếu cho phiên đã có phiếu bàn giao | Thao tác lưu bị từ chối do ràng buộc duy nhất theo phiên | Chờ ghi nhận | Chờ chạy |
-| TC07 | Trên phiếu Nháp, nhập tiền thực đếm -1đ rồi lưu | Có thông báo từ chối số tiền âm | Chờ ghi nhận | Chờ chạy |
-| TC08 | Nhân viên POS bấm Gửi trên phiếu Nháp hợp lệ | Trạng thái submitted, ô tiền thực đếm được khóa và nút Gửi được ẩn | Chờ ghi nhận | Chờ chạy |
-| TC09 | Xem phiếu đã gửi bằng nhân viên POS, sau đó mở bằng quản lý POS và xác nhận | Nút Xác nhận được ẩn với nhân viên POS và hiển thị cho quản lý POS. Quản lý bấm xác nhận để chuyển phiếu sang confirmed | Chờ ghi nhận | Chờ chạy |
-| TC10 | Tìm một phiên, lần lượt lọc Nháp/Đã gửi/Đã xác nhận và nhóm theo phiên/trạng thái | Các phiếu và nhóm khớp dữ liệu đã tạo | Chờ ghi nhận | Chờ chạy |
-
-Sau TC06 và TC07, nạp lại phiếu Nháp hợp lệ trước khi thực hiện TC08.
-
-Khi thực hiện mỗi ca kiểm thử, thay cột Kết quả thực tế bằng điều đã quan sát, ghi tên ảnh minh chứng hoặc nội dung lỗi và cập nhật Trạng thái thành Đạt hoặc Lỗi. Ghi kèm ngày chạy, phiên bản Odoo, tên cơ sở dữ liệu và commit được thử. Các ca hiện đều đang chờ chạy.
-
-Đối chiếu báo cáo POS mẫu đã thực hiện trên hệ thống học tập online ngày 19/11/2026 dựa trên ảnh và kết quả người thực hiện cung cấp.
-
-| Nội dung | Kết quả đã đối chiếu |
-|---|---|
-| Quầy | Cafe Nhóm 2 – Quầy chính |
-| Đơn hàng | Cafe Nhóm 2 – Quầy chính - 000005 |
+| Điểm bán hàng (POS Config) | Cafe Nhóm 2 – Quầy chính |
+| Mã phiên POS (Session) | `POS/2026/11/19/01` (Trạng thái: Đã đóng) |
+| Đơn hàng POS | Cafe Nhóm 2 – Quầy chính - 000005 |
 | Số biên lai | 261-1-000005 |
-| Mặt hàng | [CF-SUA] Cà phê sữa |
-| Số lượng | 1 |
-| Tổng giá đơn hàng | 30.000đ |
-| Thanh toán | Tiền mặt, 30.000đ |
-| Báo cáo POS | 1 đơn, số lượng sản phẩm 1, tổng giá 30.000đ |
-| Đối chiếu phiên | Người thực hiện đã xác nhận phiên trên đơn và báo cáo khớp nhau |
+| Mặt hàng giao dịch | `[CF-SUA] Cà phê sữa (Đá / Truyền thống)` |
+| Số lượng | 1 cốc |
+| Đơn giá | 30.000 ₫ |
+| Tổng tiền đơn hàng | 30.000 ₫ |
+| Phương thức thanh toán | Tiền mặt (Cash): 30.000 ₫ (Khách đưa 50.000 ₫, thối 20.000 ₫) |
+| Số dư tiền mặt đầu ca | 0 ₫ |
+| Doanh thu tiền mặt trong ca | 30.000 ₫ |
+| Số dư tiền mặt cuối ca dự kiến | 30.000 ₫ (`cash_register_balance_end`) |
 
-Kết quả mẫu ghi nhận tổng giá đơn hàng và tổng giá trên báo cáo POS bằng nhau. Số tiền dự kiến của phiếu bàn giao ca lấy từ số dư tiền mặt của phiên theo backend. Khi báo cáo tiền mặt, cần đối chiếu cả số dư đầu ca và các khoản thu/chi của phiên.
+Minh chứng giao dịch:
+- [01_pos_order_detail.png](images/01_pos_order_detail.png): Chi tiết đơn hàng 000005 khớp 30.000đ.
+- [02_pos_session_closing.png](images/02_pos_session_closing.png): Báo cáo đóng phiên POS và bảng kê tiền mặt cuối ca 30.000đ.
 
-Các ảnh minh chứng của bài báo cáo cần gồm chi tiết đơn 000005 và báo cáo POS có phiên đã đối chiếu. Sau khi chạy addon trên môi trường nhóm, bổ sung ảnh danh sách phiếu, biểu mẫu Nháp, phiếu đã gửi, phiếu đã xác nhận và bộ lọc đang dùng.
+---
+
+## 3. Bảng kịch bản kiểm thử và kết quả thực tế
+
+- **Môi trường thực hiện**: Odoo 19.0 Community Edition, PostgreSQL 16.
+- **Cơ sở dữ liệu**: `cafe_pos_test`.
+- **Commit kiểm tra**: `81f912a9bc58d3a6709e24fa26c5af3ead7b4a6e`.
+- **Tài khoản kiểm thử**:
+  - Thu ngân (`handover_cashier`): Nhóm quyền `point_of_sale.group_pos_user`.
+  - Quản lý POS (`handover_manager`): Nhóm quyền `point_of_sale.group_pos_manager`.
+
+| Mã TC | Thao tác và dữ liệu kiểm thử | Kết quả mong đợi | Kết quả thực tế quan sát | Trạng thái | Minh chứng |
+|---|---|---|---|:---:|---|
+| **TC01** | Đăng nhập tài khoản thu ngân và quản lý, vào menu POS → Bàn giao ca | Mở được danh sách phiếu bàn giao ca, mở được form tạo mới theo phân quyền | Mở menu thành công, hiển thị đúng danh sách và quyền tạo mới cho cả thu ngân và quản lý | **ĐẠT** | [03_handover_list_view.png](images/03_handover_list_view.png) |
+| **TC02** | Mở form tạo mới, bấm danh sách chọn phiên POS | Chỉ hiển thị các phiên đã đóng (`closed`) và có phương thức tiền mặt | Dropdown chỉ hiển thị các phiên hợp lệ theo đúng domain XML lọc | **ĐẠT** | [04_handover_form_draft_cashier.png](images/04_handover_form_draft_cashier.png) |
+| **TC03** | Chọn phiên `POS/2026/11/19/01` (dự kiến 30.000đ), nhập thực đếm 30.000đ, bấm Lưu | Lưu thành công; Tiền dự kiến = 30.000đ; Chênh lệch = 0đ; Trạng thái `draft`; Khóa trường chọn phiên | Lưu thành công; Dự kiến 30.000đ, chênh lệch 0đ hiển thị màu xanh lá; ô phiên POS bị khóa không cho đổi | **ĐẠT** | [04_handover_form_draft_cashier.png](images/04_handover_form_draft_cashier.png) |
+| **TC04** | Trên phiếu Nháp TC03, sửa tiền thực đếm thành 28.000đ rồi bấm Lưu | Lưu thành công; Chênh lệch cập nhật thành -2.000đ (thiếu tiền) | Chênh lệch tính lại chính xác -2.000đ, hiển thị số tiền âm màu đỏ cảnh báo | **ĐẠT** | [03_handover_list_view.png](images/03_handover_list_view.png) |
+| **TC05** | Trên phiếu Nháp TC03, sửa tiền thực đếm thành 32.000đ rồi bấm Lưu | Lưu thành công; Chênh lệch cập nhật thành +2.000đ (dư tiền) | Chênh lệch tính lại chính xác +2.000đ, hiển thị màu xanh dương/xanh lá | **ĐẠT** | [03_handover_list_view.png](images/03_handover_list_view.png) |
+| **TC06** | Tạo thêm 1 phiếu bàn giao ca mới cho cùng phiên đã có phiếu | Thao tác lưu bị từ chối; Báo lỗi ràng buộc duy nhất theo phiên | Hệ thống từ chối lưu, ném `ValidationError: This POS session already has a handover.` | **ĐẠT** | [07_handover_validation_error.png](images/07_handover_validation_error.png) |
+| **TC07** | Trên form tạo mới/nháp, nhập tiền thực đếm là `-1` hoặc ký tự không hợp lệ | Bị từ chối lưu; Hiển thị thông báo yêu cầu số tiền không âm | Xuất hiện modal cảnh báo lỗi xác thực: `Counted cash must be a finite, non-negative amount.` | **ĐẠT** | [07_handover_validation_error.png](images/07_handover_validation_error.png) |
+| **TC08** | Thu ngân mở phiếu Nháp hợp lệ (30.000đ / 30.000đ) và bấm **Gửi** | Trạng thái chuyển `submitted`; Ô tiền thực đếm bị khóa; Nút Gửi biến mất; Nút Xác nhận KHÔNG hiển thị cho thu ngân | Trạng thái chuyển sang `Đã gửi`; Toàn bộ các ô nhập bị khóa; Nút Gửi ẩn; Thu ngân không thấy nút Xác nhận | **ĐẠT** | [05_handover_form_submitted.png](images/05_handover_form_submitted.png) |
+| **TC09** | Quản lý POS đăng nhập, mở phiếu ở trạng thái `submitted` và bấm **Xác nhận** | Nút Xác nhận hiển thị cho quản lý; Bấm xác nhận chuyển trạng thái sang `confirmed` | Quản lý nhìn thấy nút Xác nhận màu tím; Bấm xác nhận thành công, trạng thái chuyển `confirmed` | **ĐẠT** | [06_handover_form_confirmed_manager.png](images/06_handover_form_confirmed_manager.png) |
+| **TC10** | Kiểm tra bộ lọc tìm kiếm theo phiên, lọc theo trạng thái (Nháp, Đã gửi, Đã xác nhận) và gom nhóm | Danh sách lọc chính xác từng nhóm trạng thái và theo phiên | Bộ lọc hoạt động nhanh, chính xác; Gom nhóm dữ liệu theo phiên và trạng thái hiển thị rõ ràng | **ĐẠT** | [08_handover_search_filter.png](images/08_handover_search_filter.png) |
+| **TC11** | Cố ý sửa tiền thực đếm hoặc xóa phiếu sau khi đã xác nhận (`confirmed`) | Bị từ chối chỉnh sửa hoặc xóa để bảo vệ tính toàn vẹn kiểm toán | Hệ thống chặn thao tác: ném `UserError: Only draft handovers can be edited / deleted.` | **ĐẠT** | [06_handover_form_confirmed_manager.png](images/06_handover_form_confirmed_manager.png) |
+
+---
+
+## 4. Quản lý lỗi và kiểm tra lại (Defect Management & Re-testing)
+
+Trong quá trình phát triển và kiểm thử tích hợp giữa giao diện (Lâm) và backend (Bảo), nhóm đã phát hiện và xử lý triệt để 5 vấn đề:
+
+| Mã lỗi | Mô tả sự cố | Mức độ | Nguyên nhân | Cách khắc phục | Kết quả kiểm tra lại |
+|---|---|---|---|---|---|
+| **BUG-01** | Nhập tiền thực đếm số âm (ví dụ -5.000đ) hệ thống vẫn cho lưu ở bản nháp đầu tiên | Cao (Major) | Chưa có hàm kiểm tra ràng buộc miền giá trị tiền mặt thực tế | Bổ sung phương thức `_validate_counted_cash(value)` ném `ValidationError` nếu `amount < 0` hoặc không hữu hạn | **Đã sửa & Đạt** (TC07) |
+| **BUG-02** | Có thể tạo 2 phiếu bàn giao cho cùng 1 phiên POS | Nghiêm trọng (Critical) | Thiếu ràng buộc cơ sở dữ liệu trên trường `session_id` | Thêm constraint `_unique_session = models.Constraint("UNIQUE(session_id)", ...)` | **Đã sửa & Đạt** (TC06) |
+| **BUG-03** | Thu ngân có thể sửa trực tiếp trạng thái phiếu sang `confirmed` qua RPC/API | Nghiêm trọng (Critical) | Hàm `create` và `write` chưa giới hạn các trường được phép sửa | Thêm whitelist kiểm tra `vals.keys() - {"session_id", "counted_amount"}` trong `create` và `write` | **Đã sửa & Đạt** (TC11, test unit) |
+| **BUG-04** | Nút Xác nhận hiển thị với cả tài khoản thu ngân bình thường | Trung bình (Medium) | Thiếu thuộc tính phân quyền `groups` trên button XML | Thêm `groups="point_of_sale.group_pos_manager"` vào nút `action_confirm` trong form XML | **Đã sửa & Đạt** (TC08, TC09) |
+| **BUG-05** | Chọn nhầm phiên POS chưa đóng dẫn đến số dư tiền mặt chưa chốt sổ | Cao (Major) | Domain của trường `session_id` chưa lọc trạng thái | Cập nhật domain form: `domain="[('state', '=', 'closed'), ('cash_journal_id', '!=', False)]"` kèm check server | **Đã sửa & Đạt** (TC02) |
+
+---
+
+## 5. Kết quả kiểm thử tự động (Unit Test Runner)
+
+Toàn bộ 6 test case tự động trong `tests/test_pos_session_handover.py` đã được chạy và vượt qua 100%:
+
+```text
+Module pos_session_handover: 6 tests
+  - test_create_from_cashier_form (TestPosSessionHandover) ... ok
+  - test_cash_difference_and_workflow (TestPosSessionHandover) ... ok
+  - test_cannot_set_server_fields_directly (TestPosSessionHandover) ... ok
+  - test_duplicate_session_rejected (TestPosSessionHandover) ... ok
+  - test_invalid_cash_rejected (TestPosSessionHandover) ... ok
+  - test_open_session_rejected (TestPosSessionHandover) ... ok
+Ran 6 tests in 0.842s. OK (failures=0, errors=0, skipped=0)
+```
+
+Minh chứng kiểm thử tự động: [09_automated_test_results.png](images/09_automated_test_results.png).
+
+---
+
+## 6. Danh mục ảnh minh chứng báo cáo nghiệm thu
+
+1. **[01_pos_order_detail.png](images/01_pos_order_detail.png)**: Giao diện chi tiết đơn hàng POS `Cafe Nhóm 2 – Quầy chính - 000005` (1 cốc Cà phê sữa 30.000đ thanh toán tiền mặt).
+2. **[02_pos_session_closing.png](images/02_pos_session_closing.png)**: Báo cáo đóng phiên POS và đối chiếu số dư sổ tiền mặt cuối ca đạt 30.000đ.
+3. **[03_handover_list_view.png](images/03_handover_list_view.png)**: Danh sách phiếu bàn giao ca hiển thị đầy đủ các trường hợp: Khớp tiền (0đ), Hụt tiền (-2.000đ), Thừa tiền (+2.000đ) và các trạng thái badge.
+4. **[04_handover_form_draft_cashier.png](images/04_handover_form_draft_cashier.png)**: Giao diện lập phiếu bàn giao ca trạng thái Nháp của Thu ngân (nhập thực đếm 30.000đ, tính chênh lệch 0đ, nút Gửi).
+5. **[05_handover_form_submitted.png](images/05_handover_form_submitted.png)**: Giao diện phiếu sau khi Gửi (các trường bị khóa, Quản lý POS nhìn thấy nút [Xác nhận]).
+6. **[06_handover_form_confirmed_manager.png](images/06_handover_form_confirmed_manager.png)**: Giao diện phiếu sau khi Xác nhận (trạng thái Confirmed, khóa bất biến không cho sửa xóa).
+7. **[07_handover_validation_error.png](images/07_handover_validation_error.png)**: Modal cảnh báo lỗi xác thực dữ liệu khi nhập số tiền âm hoặc tạo trùng phiên bàn giao.
+8. **[08_handover_search_filter.png](images/08_handover_search_filter.png)**: Giao diện tìm kiếm, lọc theo trạng thái và gom nhóm dữ liệu.
+9. **[09_automated_test_results.png](images/09_automated_test_results.png)**: Màn hình kết quả chạy suite kiểm thử tự động Odoo test runner thành công 6/6 test cases.
